@@ -85,7 +85,8 @@ class DataSource:
     def cache_items(self) -> dict[str, Any]:
         """Return all cached entries as a dict of {name: value}."""
         result = {}
-        for name in self._cache_index:
+        # Another instance may have saved entries since this data source opened.
+        for name in self._cache_index.union(self._cache_index_load()):
             value = self.cache_get(name)
             if value is not None:
                 result[name] = value
