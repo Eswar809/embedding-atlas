@@ -83,7 +83,13 @@ async def async_map(
                         logger.warning(
                             f"Backoff: waiting {delay:.1f}s before attempt {attempt + 1} for item {index}"
                         )
-                        await asyncio.sleep(delay)
+                        # A different worker can exhaust its retries during backoff.
+                        try:
+                            await asyncio.wait_for(stop_event.wait(), timeout=delay)
+                        except TimeoutError:
+                            pass
+                        if stop_event.is_set():
+                            return
                     results[index] = await func(item)
                     backoff.on_success()
                     pbar.update(1)

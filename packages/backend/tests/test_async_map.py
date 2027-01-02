@@ -173,6 +173,31 @@ class TestAsyncMap:
         assert results == ["num_1", "num_2", "num_3"]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("other_delay", [0, 30])
+    async def test_failure_wakes_other_items_in_backoff(self, other_delay):
+        calls = []
+
+        async def fail(x: int) -> int:
+            calls.append(x)
+            raise ValueError("out of retries")
+
+        # Item 0 retries immediately. Item 1 is waiting on the shared backoff
+        # when that retry fails, and should never start its request.
+        with (
+            patch(
+                "embedding_atlas.async_map.random.uniform", side_effect=[0, other_delay]
+            ),
+            pytest.raises(ValueError, match="out of retries"),
+        ):
+            await asyncio.wait_for(
+                async_map(
+                    [0, 1], fail, concurrency=2, max_retry=1, retry_base_delay=30
+                ),
+                timeout=2,
+            )
+        assert calls == [0, 0]
+
+    @pytest.mark.asyncio
     async def test_stops_early_on_error_without_fallback(self):
         """Test that processing stops early when an error occurs and fallback is None."""
         processed_items: list[int] = []
